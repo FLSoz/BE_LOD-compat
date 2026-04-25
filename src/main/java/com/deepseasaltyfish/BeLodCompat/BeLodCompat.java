@@ -1,11 +1,8 @@
 package com.deepseasaltyfish.BeLodCompat;
 
-import com.deepseasaltyfish.BeLodCompat.common.BlockReplacer;
 import com.deepseasaltyfish.BeLodCompat.config.ModConfigs;
 import com.deepseasaltyfish.BeLodCompat.util.DatabaseManager;
 import com.mojang.logging.LogUtils;
-import com.seibel.distanthorizons.api.DhApi;
-import com.seibel.distanthorizons.api.methods.events.abstractEvents.DhApiChunkProcessingEvent;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.server.ServerStartingEvent;
@@ -37,8 +34,6 @@ public class BeLodCompat
 
     private void commonSetup(final FMLCommonSetupEvent event)
     {
-        BlockReplacer blockReplacer = new BlockReplacer();
-        DhApi.events.bind(DhApiChunkProcessingEvent.class, blockReplacer);
     }
 
     // You can use SubscribeEvent and let the Event Bus discover methods to call

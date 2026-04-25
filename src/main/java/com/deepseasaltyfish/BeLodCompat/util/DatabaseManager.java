@@ -10,8 +10,8 @@ import java.util.function.Consumer;
 
 public class DatabaseManager {
     private static final DebugLogger LOGGER = DebugLogger.getLogger(DatabaseManager.class);
-    private static final String DEFAULT_DRIVER_CLASS = "dh_sqlite.JDBC";
-    private static final String DEFAULT_JDBC_PREFIX = "jdbc:dh_sqlite:";
+    private static final String DEFAULT_DRIVER_CLASS = "org.sqlite.JDBC";
+    private static final String DEFAULT_JDBC_PREFIX = "jdbc:sqlite:";
     private static final boolean DEFAULT_ENABLE_WAL = true;
     private static final boolean DEFAULT_ENABLE_SYNC_NORMAL = true;
 

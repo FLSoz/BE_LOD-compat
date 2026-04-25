@@ -8,11 +8,8 @@ import com.deepseasaltyfish.BeLodCompat.util.BlockDataUtil;
 import com.deepseasaltyfish.BeLodCompat.util.DatabaseManager;
 import com.deepseasaltyfish.BeLodCompat.util.DebugLogger;
 import com.deepseasaltyfish.BeLodCompat.util.WorldPathUtil;
-import com.seibel.distanthorizons.api.enums.config.EDhApiWorldCompressionMode;
-import com.seibel.distanthorizons.core.config.Config;
 import net.minecraft.client.Minecraft;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.network.chat.Component;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.chunk.LevelChunk;
@@ -89,19 +86,6 @@ public class ChunkEventHandler {
         LOGGER.info("Server stopped, closed all remaining DB connections");
     }
 
-    @OnlyIn(Dist.CLIENT)
-    private static void checkDhCompressionMode() {
-        EDhApiWorldCompressionMode mode = Config.Common.LodBuilding.worldCompression.get();
-        if (mode == EDhApiWorldCompressionMode.VISUALLY_EQUAL && Minecraft.getInstance().player != null) {
-            Minecraft.getInstance().player.sendSystemMessage(
-                    Component.literal(
-                            "[BeLodCompat] Warning: Distant Horizons compression mode is set to VISUALLY_EQUAL. " +
-                                    "For correct LittleTiles colors, please change it to MERGE_SAME_BLOCKS in DH config."
-                    )
-            );
-        }
-    }
-
     // replace pendingDbFile with pendingLevel and pendingDimName
     private static Level pendingLevel = null;
     private static String pendingDimName = null;
@@ -126,7 +110,6 @@ public class ChunkEventHandler {
         if (dbFile == null) return;
 
         openDatabase(level, dbFile);   // pass level
-        if (level.isClientSide()) checkDhCompressionMode();
     }
 
     @SubscribeEvent
@@ -150,7 +133,6 @@ public class ChunkEventHandler {
             if (dbFile != null) {
                 openDatabase(pendingLevel, dbFile);
                 LOGGER.info("Database opened after login");
-                if (pendingLevel.isClientSide()) checkDhCompressionMode();
             }
             pendingLevel = null;
             pendingDimName = null;
