@@ -1,4 +1,4 @@
-package com.deepseasaltyfish.BeLodCompat.common;
+package com.deepseasaltyfish.BeLodCompat.common.cache;
 
 import com.deepseasaltyfish.BeLodCompat.config.ModConfigs;
 import com.deepseasaltyfish.BeLodCompat.util.DatabaseManager;
@@ -23,16 +23,13 @@ public class DataBaseCache {
     private static final String COL_STATE_ID = "state_id";
     private static final String COL_COLOR = "color";
     private static final String COL_VERSION = "version";
-    public static final int CURRENT_VERSION = 1;
+	private static final String MOD_ID = "mod_id";
+    public static final int CURRENT_VERSION = 2;
 
     // Table creation records per database file (to avoid repeated CREATE TABLE)
     private static final ConcurrentHashMap<Path, ConcurrentSkipListSet<String>> createdTablesMap = new ConcurrentHashMap<>();
     // State ID cache per database file
     private static final ConcurrentHashMap<Path, ConcurrentHashMap<String, Integer>> stateIdCacheMap = new ConcurrentHashMap<>();
-
-    private static String getTableName(String modId) {
-        return modId + "_block_data";
-    }
 
     private static ConcurrentSkipListSet<String> getCreatedTables(Path dbFile) {
         return createdTablesMap.computeIfAbsent(dbFile, k -> new ConcurrentSkipListSet<>());
@@ -42,26 +39,49 @@ public class DataBaseCache {
         return stateIdCacheMap.computeIfAbsent(dbFile, k -> new ConcurrentHashMap<>());
     }
 
+	private static String sanitizeNegativeInt(int num) {
+		String prefix = "";
+		if (num < 0) {
+			prefix = "n";
+		}
+		return prefix + Integer.toString(Math.abs(num));
+	}
+
+	private static String generateTable(int regionX, int regionZ) {
+		return "r_" + sanitizeNegativeInt(regionX) + "_" + sanitizeNegativeInt(regionZ) + "_block_data";
+	}
+
+	private static String getTableName(ChunkPos chunkPos) {
+		int regionX = chunkPos.x >> 5;
+		int regionZ = chunkPos.z >> 5;
+		return generateTable(regionX, regionZ);
+	}
+
+	private static String getTableName(BlockPos pos) {
+		int regionX = pos.getX() >> 9;
+		int regionZ = pos.getZ() >> 9;
+		return generateTable(regionX, regionZ);
+	}
+
     /**
      * Ensures that the block_data table for the given mod exists in the specified database.
      * If the table does not exist, it is created.
      *
      * @param dbFile the database file path
-     * @param modId  the mod ID
+     * @param tableName the table name
      */
-    private static void ensureTableExists(Path dbFile, String modId) {
+    private static void ensureTableExists(Path dbFile, String tableName) {
         if (!DatabaseManager.isReady(dbFile)) return;
         ConcurrentSkipListSet<String> created = getCreatedTables(dbFile);
-        if (created.contains(modId)) return;
+        if (created.contains(tableName)) return;
 
-        String tableName = getTableName(modId);
         String checkSQL = "SELECT name FROM sqlite_master WHERE type='table' AND name=?";
         boolean[] exists = {false};
         DatabaseManager.executeQuery(dbFile, checkSQL, rs -> {
             try { if (rs.next()) exists[0] = true; } catch (SQLException e) {}
         }, tableName);
         if (exists[0]) {
-            created.add(modId);
+            created.add(tableName);
             return;
         }
 
@@ -84,7 +104,7 @@ public class DataBaseCache {
             try { if (rs.next()) exists[0] = true; } catch (SQLException e) {}
         }, tableName);
         if (exists[0]) {
-            created.add(modId);
+            created.add(tableName);
             LOGGER.debug("Table {} created for {}", tableName, dbFile);
         } else {
             LOGGER.error("Failed to create table {} for {}", tableName, dbFile);
@@ -135,7 +155,6 @@ public class DataBaseCache {
      * Stores block data for a specific mod asynchronously or synchronously based on configuration.
      *
      * @param dbFile        the database file path
-     * @param modId         the mod ID
      * @param pos           the block position
      * @param blockStateStr the block state string
      * @param color         the color (ARGB)
@@ -143,11 +162,11 @@ public class DataBaseCache {
      */
     public static void putBlockData(Path dbFile, String modId, BlockPos pos, String blockStateStr, int color, int version) {
         if (!DatabaseManager.isReady(dbFile)) return;
-        ensureTableExists(dbFile, modId);
+		String tableName = getTableName(pos);
+		ensureTableExists(dbFile, tableName);
         int stateId = getOrCreateStateId(dbFile, blockStateStr);
         int chunkX = pos.getX() >> 4;
         int chunkZ = pos.getZ() >> 4;
-        String tableName = getTableName(modId);
         String sql = "INSERT OR REPLACE INTO " + tableName + " (" +
                 COL_X + ", " + COL_Y + ", " + COL_Z + ", " +
                 COL_CHUNK_X + ", " + COL_CHUNK_Z + ", " +
@@ -166,13 +185,12 @@ public class DataBaseCache {
      *
      * @param dbFile    the database file path
      * @param chunkPos  the chunk position
-     * @param modId     the mod ID
      * @param targetMap the map to populate (must accept BlockPos as key and BlockDataEntry as value)
      */
-    public static void loadChunk(Path dbFile, ChunkPos chunkPos, String modId, Map<BlockPos, ? super BlockDataEntry> targetMap) {
+    public static void loadChunk(Path dbFile, ChunkPos chunkPos, Map<BlockPos, ? super BlockDataEntry> targetMap) {
         if (!DatabaseManager.isReady(dbFile)) return;
-        ensureTableExists(dbFile, modId);
-        String tableName = getTableName(modId);
+		String tableName = getTableName(chunkPos);
+		ensureTableExists(dbFile, tableName);
         String sql = "SELECT d." + COL_X + ", d." + COL_Y + ", d." + COL_Z + ", s.state, d." + COL_COLOR + ", d." + COL_VERSION +
                 " FROM " + tableName + " d JOIN " + TABLE_DICT + " s ON d." + COL_STATE_ID + " = s.id " +
                 "WHERE d." + COL_CHUNK_X + " = ? AND d." + COL_CHUNK_Z + " = ?";
@@ -197,14 +215,13 @@ public class DataBaseCache {
      * Retrieves the color of a block from the database.
      *
      * @param dbFile the database file path
-     * @param modId  the mod ID
      * @param pos    the block position
      * @return the color (ARGB), or null if not found
      */
-    public static Integer getColor(Path dbFile, String modId, BlockPos pos) {
+    public static Integer getColor(Path dbFile, BlockPos pos) {
         if (!DatabaseManager.isReady(dbFile)) return null;
-        ensureTableExists(dbFile, modId);
-        String tableName = getTableName(modId);
+		String tableName = getTableName(pos);
+		ensureTableExists(dbFile, tableName);
         String sql = "SELECT " + COL_COLOR + " FROM " + tableName + " WHERE " +
                 COL_X + " = ? AND " + COL_Y + " = ? AND " + COL_Z + " = ?";
         final int[] result = {-1};
@@ -218,13 +235,12 @@ public class DataBaseCache {
      * Removes block data for a specific position from the database.
      *
      * @param dbFile the database file path
-     * @param modId  the mod ID
      * @param pos    the block position
      */
-    public static void removeBlockData(Path dbFile, String modId, BlockPos pos) {
+    public static void removeBlockData(Path dbFile, BlockPos pos) {
         if (!DatabaseManager.isReady(dbFile)) return;
-        ensureTableExists(dbFile, modId);
-        String tableName = getTableName(modId);
+		String tableName = getTableName(pos);
+        ensureTableExists(dbFile, tableName);
         String sql = "DELETE FROM " + tableName + " WHERE " + COL_X + " = ? AND " + COL_Y + " = ? AND " + COL_Z + " = ?";
         DatabaseManager.executeUpdate(dbFile, sql, pos.getX(), pos.getY(), pos.getZ());
     }
@@ -233,13 +249,12 @@ public class DataBaseCache {
      * Removes all block data for a whole chunk from the database.
      *
      * @param dbFile    the database file path
-     * @param modId     the mod ID
      * @param chunkPos  the chunk position
      */
-    public static void removeChunk(Path dbFile, String modId, ChunkPos chunkPos) {
+    public static void removeChunk(Path dbFile, ChunkPos chunkPos) {
         if (!DatabaseManager.isReady(dbFile)) return;
-        ensureTableExists(dbFile, modId);
-        String tableName = getTableName(modId);
+		String tableName = getTableName(chunkPos);
+        ensureTableExists(dbFile, tableName);
         String sql = "DELETE FROM " + tableName + " WHERE " + COL_CHUNK_X + " = ? AND " + COL_CHUNK_Z + " = ?";
         DatabaseManager.executeUpdate(dbFile, sql, chunkPos.x, chunkPos.z);
     }

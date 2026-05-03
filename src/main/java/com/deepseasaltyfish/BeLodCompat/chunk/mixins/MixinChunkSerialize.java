@@ -34,7 +34,7 @@ public class MixinChunkSerialize
             levelChunk.getBlockEntities().forEach((pos, be) -> {
                 CompoundTag beTag = be.saveWithFullMetadata(level.registryAccess());
                 bE_LOD_compat$LOGGER.debug("onChunkWrite tag: {} at pos: {}", beTag, pos);
-                BlockDataUtil.tryExtractBlockData(beTag, pos, dimName);
+                BlockDataUtil.calcAndStoreOverridesFromTag(beTag, pos, dimName);
             });
         }
     }
@@ -49,7 +49,7 @@ public class MixinChunkSerialize
                 CompoundTag beTag = beList.getCompound(i);
                 BlockPos pos = BlockEntity.getPosFromTag(beTag);
                 bE_LOD_compat$LOGGER.debug("onChunkRead tag: {} at pos: {}", beTag, pos);
-                BlockDataUtil.tryExtractBlockData(beTag, pos, dimName);
+                BlockDataUtil.calcAndStoreOverridesFromTag(beTag, pos, dimName);
             }
         }
     }

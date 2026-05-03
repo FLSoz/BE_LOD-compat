@@ -4,6 +4,8 @@ import com.deepseasaltyfish.BeLodCompat.common.BlockColorReplacer;
 import com.deepseasaltyfish.BeLodCompat.common.BlockStateOpacityReplacer;
 import com.deepseasaltyfish.BeLodCompat.common.BlockStateReplacer;
 import com.deepseasaltyfish.BeLodCompat.config.ModConfigs;
+import com.deepseasaltyfish.BeLodCompat.override.DOOverride;
+import com.deepseasaltyfish.BeLodCompat.util.BlockDataUtil;
 import com.deepseasaltyfish.BeLodCompat.util.DatabaseManager;
 import com.mojang.logging.LogUtils;
 import com.seibel.distanthorizons.api.DhApi;
@@ -30,6 +32,7 @@ public class BeLodCompat {
         NeoForge.EVENT_BUS.register(this);
         ModConfigs.register();
         DatabaseManager.init();
+		BlockDataUtil.registerOverride(new DOOverride());
     }
 
     private void commonSetup(final FMLCommonSetupEvent event) {

@@ -1,7 +1,6 @@
 package com.deepseasaltyfish.BeLodCompat.chunk.mixins.client;
 
-import com.deepseasaltyfish.BeLodCompat.common.cache.IRBlockDataCache;
-import com.deepseasaltyfish.BeLodCompat.common.cache.LTBlockDataCache;
+import com.deepseasaltyfish.BeLodCompat.common.cache.BlockDataCache;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.chunk.LevelChunk;
@@ -17,7 +16,6 @@ public class MixinClientLevel {
         ChunkPos pos = chunk.getPos();
         ClientLevel level = (ClientLevel) (Object) this;
         String dimName = level.dimension().location().toString();
-        LTBlockDataCache.removeChunkInMemory(pos, dimName);
-        IRBlockDataCache.removeChunkInMemory(pos, dimName);
+        BlockDataCache.removeChunkInMemory(pos, dimName);
     }
 }

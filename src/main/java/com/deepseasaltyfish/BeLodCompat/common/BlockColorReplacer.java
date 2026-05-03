@@ -1,6 +1,6 @@
 package com.deepseasaltyfish.BeLodCompat.common;
 
-import com.deepseasaltyfish.BeLodCompat.common.cache.LTBlockDataCache;
+import com.deepseasaltyfish.BeLodCompat.common.cache.BlockDataCache;
 import com.deepseasaltyfish.BeLodCompat.util.BlockDataUtil;
 import com.deepseasaltyfish.BeLodCompat.util.DebugLogger;
 import com.seibel.distanthorizons.api.methods.events.abstractEvents.DhApiBlockColorOverrideEvent;
@@ -12,7 +12,6 @@ public class BlockColorReplacer extends DhApiBlockColorOverrideEvent {
     @Override
     public void blockStateWrapperCreated(DhApiEventParam<EventParam> eventParam) {
         EventParam param = eventParam.value;
-        int originalColor = param.getColorAsInt();
 
         int x = param.getBlockPosX();
         int y = param.getBlockPosY();
@@ -20,9 +19,10 @@ public class BlockColorReplacer extends DhApiBlockColorOverrideEvent {
         BlockPos pos = new BlockPos(x, y, z);
 
         String dimName = param.getLevelWrapper().getDimensionName();
-        int cachedColor = LTBlockDataCache.getColorAt(pos, dimName);
+        int cachedColor = BlockDataCache.getColorAt(pos, dimName);
 
         if (cachedColor != 0 && cachedColor != 0xFFFFFFFF) {
+			int originalColor = param.getColorAsInt();
             int blended = BlockDataUtil.multiplyArgb(originalColor, cachedColor);
 
             LOGGER.debug("origin: #{}, cached: #{}, blended: #{} at {}",
@@ -32,10 +32,10 @@ public class BlockColorReplacer extends DhApiBlockColorOverrideEvent {
                     pos
             );
 
-            int alpha = (blended >> 24) & 0xFF;
-            int red   = (blended >> 16) & 0xFF;
-            int green = (blended >> 8) & 0xFF;
-            int blue  = blended & 0xFF;
+            int alpha = (cachedColor >> 24) & 0xFF;
+            int red   = (cachedColor >> 16) & 0xFF;
+            int green = (cachedColor >> 8) & 0xFF;
+            int blue  = cachedColor & 0xFF;
             param.setColor(alpha, red, green, blue);
         }
     }

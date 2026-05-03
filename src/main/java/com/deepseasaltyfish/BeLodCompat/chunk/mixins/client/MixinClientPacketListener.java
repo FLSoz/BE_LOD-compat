@@ -39,7 +39,7 @@ public class MixinClientPacketListener {
         BlockPos pos = packet.getPos();
         bE_LOD_compat$LOGGER.debug("onReceiveBlockEntity id: {} tag: {} at pos: {}", id, tag, pos);
         String dimName = Minecraft.getInstance().level != null ? Minecraft.getInstance().level.dimension().location().toString() : "unknown";
-        BlockDataUtil.tryExtractBlockData(id, tag, pos, dimName);
+        BlockDataUtil.calcAndStoreOverridesFromId(id, tag, pos, dimName);
     }
 
     @Inject(method = "handleLevelChunkWithLight", at = @At("RETURN"))
@@ -55,7 +55,7 @@ public class MixinClientPacketListener {
             String id = rl != null ? rl.toString() : null;
             bE_LOD_compat$LOGGER.debug("handleLevelChunkWithLight id: {} tag: {} at pos: {}", id, tag, blockPos);
             String dimName = Minecraft.getInstance().level != null ? Minecraft.getInstance().level.dimension().location().toString() : "unknown";
-            BlockDataUtil.tryExtractBlockData(id, tag, blockPos, dimName);
+            BlockDataUtil.calcAndStoreOverridesFromId(id, tag, blockPos, dimName);
         });
     }
 }

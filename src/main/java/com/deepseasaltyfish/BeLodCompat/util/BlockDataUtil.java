@@ -1,7 +1,8 @@
 package com.deepseasaltyfish.BeLodCompat.util;
 
-import com.deepseasaltyfish.BeLodCompat.common.cache.IRBlockDataCache;
-import com.deepseasaltyfish.BeLodCompat.common.cache.LTBlockDataCache;
+import com.deepseasaltyfish.BeLodCompat.common.IBlockStateOverride;
+import com.deepseasaltyfish.BeLodCompat.common.cache.BlockDataCache;
+import com.deepseasaltyfish.BeLodCompat.common.cache.DHBlockData;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
@@ -10,48 +11,36 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 
+import java.util.concurrent.ConcurrentHashMap;
+
 public class BlockDataUtil {
     private static final DebugLogger LOGGER = DebugLogger.getLogger(BlockDataUtil.class);
 
-    public static boolean tryExtractBlockData(CompoundTag tag, BlockPos pos, String dimName) {
+	private static final ConcurrentHashMap<String, IBlockStateOverride> overrideRegistry = new ConcurrentHashMap<String, IBlockStateOverride>();
+
+	public static void registerOverride(IBlockStateOverride override) {
+		overrideRegistry.put(override.id(), override);
+	}
+
+    public static void calcAndStoreOverridesFromTag(CompoundTag tag, BlockPos pos, String dimName) {
         if (tag != null) {
             String id = tag.getString("id");
-            return tryExtractBlockData(id, tag, pos, dimName);
+			calcAndStoreOverridesFromId(id, tag, pos, dimName);
+            return;
         }
         LOGGER.debug("null tag at {}", pos);
-        return false;
-    }
+	}
 
-    public static boolean tryExtractBlockData(String id, CompoundTag tag, BlockPos pos, String dimName) {
-        if (id == null || tag == null) return false;
-        if ("littletiles:tiles".equals(id)) {
-            CompoundTag contentTag = tag.getCompound("content");
-            return LTBlockDataCache.extractLTColor(pos, contentTag, dimName);
-        } else if ("immersiverailroading:block_rail".equals(id) || "immersiverailroading:block_rail_gag".equals(id)) {
-            CompoundTag instanceDataTag = tag.getCompound("instanceData");
-            boolean isParent = "immersiverailroading:block_rail".equals(id);
-            return IRBlockDataCache.extractIRColor(pos, instanceDataTag, isParent, dimName);
-        }
-        return false;
-    }
-
-    public static String extractIrBaseId(String name) {
-        int cut = name.indexOf(':');
-        if (cut == -1) return name;
-        int second = name.indexOf('_', cut + 1);
-        if (second == -1) return name;
-        int third  = name.indexOf('_', second + 1);
-        return third == -1 ? name.substring(0, second)
-                : name.substring(0, third);
-    }
-
-    public static String extractLtBaseId(String name) {
-        int cut = name.indexOf(':');
-        if (cut == -1) return name;
-        int end = name.indexOf('_', cut + 1);
-        return end == -1 ? name.substring(cut + 1)
-                : name.substring(0, end);
-    }
+    public static void calcAndStoreOverridesFromId(String id, CompoundTag tag, BlockPos pos, String dimName) {
+        if (id == null || tag == null) return;
+		IBlockStateOverride override = overrideRegistry.get(id);
+		if (override == null) return;
+		boolean hasBlockOverride = override.hasBlockOverride(id, tag);
+		if (hasBlockOverride) {
+			DHBlockData blockData = override.getBlockDataOverride(id, tag, pos, dimName);
+			BlockDataCache.cacheAndStore(pos, blockData.getBlockState(), blockData.getColor(), dimName);
+		}
+	}
 
     /**
      * Extracts the pure block ID from a block state string that may contain properties in square brackets.

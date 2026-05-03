@@ -1,9 +1,8 @@
 package com.deepseasaltyfish.BeLodCompat.chunk;
 
 import com.deepseasaltyfish.BeLodCompat.BeLodCompat;
-import com.deepseasaltyfish.BeLodCompat.common.DataBaseCache;
-import com.deepseasaltyfish.BeLodCompat.common.cache.IRBlockDataCache;
-import com.deepseasaltyfish.BeLodCompat.common.cache.LTBlockDataCache;
+import com.deepseasaltyfish.BeLodCompat.common.cache.DataBaseCache;
+import com.deepseasaltyfish.BeLodCompat.common.cache.BlockDataCache;
 import com.deepseasaltyfish.BeLodCompat.util.BlockDataUtil;
 import com.deepseasaltyfish.BeLodCompat.util.DatabaseManager;
 import com.deepseasaltyfish.BeLodCompat.util.DebugLogger;
@@ -42,7 +41,7 @@ public class ChunkEventHandler {
         chunk.getBlockEntities().forEach((pos, be) -> {
             CompoundTag beTag = be.saveWithFullMetadata(level.registryAccess());
             LOGGER.debug("onChunkWrite tag: {} at pos: {}", beTag, pos);
-            BlockDataUtil.tryExtractBlockData(beTag, pos, dimName);
+            BlockDataUtil.calcAndStoreOverridesFromTag(beTag, pos, dimName);
         });
     }
 
@@ -53,15 +52,13 @@ public class ChunkEventHandler {
         if (level.isClientSide()) return;
         String dimName = level.dimension().location().toString();
         ChunkPos pos = chunk.getPos();
-        LTBlockDataCache.removeChunkInMemory(pos, dimName);
-        IRBlockDataCache.removeChunkInMemory(pos, dimName);
+        BlockDataCache.removeChunkInMemory(pos, dimName);
     }
 
     @SubscribeEvent
     @OnlyIn(Dist.CLIENT)
     public static void onClientDisconnect(ClientPlayerNetworkEvent.LoggingOut event) {
-        IRBlockDataCache.clearAll();
-        LTBlockDataCache.clearAll();
+        BlockDataCache.clearAll();
         levelDbMap.values().forEach(DatabaseManager::close);
         levelDbMap.clear();
         LOGGER.info("Disconnected, cleared all block data Cache and closed all DB connections");
@@ -74,8 +71,7 @@ public class ChunkEventHandler {
         Path dbFile = levelDbMap.remove(dimName);
         if (dbFile != null) {
             DatabaseManager.close(dbFile);
-            IRBlockDataCache.clearForDimension(dimName);
-            LTBlockDataCache.clearForDimension(dimName);
+            BlockDataCache.clearForDimension(dimName);
             LOGGER.info("Closed database and cleared cache for dimension: {}", dimName);
         } else {
             LOGGER.info("No stored dbFile for dimension: {}", dimName);

@@ -1,6 +1,5 @@
 package com.deepseasaltyfish.BeLodCompat.common.cache;
 
-import com.deepseasaltyfish.BeLodCompat.common.DataBaseCache;
 import com.deepseasaltyfish.BeLodCompat.util.DatabaseManager;
 import com.deepseasaltyfish.BeLodCompat.util.DebugLogger;
 import net.minecraft.core.BlockPos;
@@ -154,14 +153,6 @@ public class ChunkCache<V> {
         return cache.size();
     }
 
-    /**
-     * Get the internal raw cache map (only for special cases, e.g., LT's loadChunkFromDB needs direct access)
-     * Use with caution
-     */
-    public ConcurrentHashMap<ChunkPos, ConcurrentHashMap<BlockPos, V>> getRawCache() {
-        return cache;
-    }
-
     public String dumpToString(String title, Function<V, String> formatter) {
         StringBuilder sb = new StringBuilder();
         sb.append("=== ").append(title).append(" Dump ===\n");
@@ -211,14 +202,14 @@ public class ChunkCache<V> {
     }
 
     public void loadChunkFromDB(
-            ChunkPos chunkPos, String modId,
+            ChunkPos chunkPos,
             Function<DataBaseCache.BlockDataEntry, V> mapper,
             Path dbFile, DebugLogger logger
     ) {
         if (!DatabaseManager.isReady(dbFile)) return;
-        getRawCache().computeIfAbsent(chunkPos, cp -> {
+        cache.computeIfAbsent(chunkPos, cp -> {
             Map<BlockPos, DataBaseCache.BlockDataEntry> tempMap = new HashMap<>();
-            DataBaseCache.loadChunk(dbFile, cp, modId, tempMap);
+            DataBaseCache.loadChunk(dbFile, cp, tempMap);
             ConcurrentHashMap<BlockPos, V> inner = new ConcurrentHashMap<>();
             for (Map.Entry<BlockPos, DataBaseCache.BlockDataEntry> entry : tempMap.entrySet()) {
                 BlockPos pos = entry.getKey();

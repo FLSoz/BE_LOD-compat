@@ -1,8 +1,6 @@
 package com.deepseasaltyfish.BeLodCompat.common;
 
-import com.deepseasaltyfish.BeLodCompat.common.cache.IRBlockDataCache;
-import com.deepseasaltyfish.BeLodCompat.common.cache.LTBlockDataCache;
-import com.deepseasaltyfish.BeLodCompat.util.BlockDataUtil;
+import com.deepseasaltyfish.BeLodCompat.common.cache.BlockDataCache;
 import com.deepseasaltyfish.BeLodCompat.util.DebugLogger;
 import com.seibel.distanthorizons.api.DhApi;
 import com.seibel.distanthorizons.api.interfaces.block.IDhApiBlockStateWrapper;
@@ -25,33 +23,17 @@ public class BlockStateReplacer extends DhApiChunkProcessingEvent {
     {
         if (DEAD.get()) return;
 
-        IDhApiBlockStateWrapper current = e.value.currentBlock;
-        String LtBaseId = BlockDataUtil.extractLtBaseId(current.getSerialString());
-        String IrBaseId = BlockDataUtil.extractIrBaseId(current.getSerialString());
-
-        ResourceLocation id;
         BlockPos pos = new BlockPos(
                 (e.value.chunkX << 4) + e.value.relativeBlockPosX,
                 e.value.blockPosY,
                 (e.value.chunkZ << 4) + e.value.relativeBlockPosZ
         );
 
-        BlockState state;
-        String dimName = e.value.levelWrapper.getDimensionName();
+		String dimName = e.value.levelWrapper.getDimensionName();
+        BlockState state = BlockDataCache.getBlockStateAt(pos, dimName);
 
-        if (LtBaseId.equals("littletiles:tiles")) {
-            state = LTBlockDataCache.getBlockStateAt(pos, dimName);
-        } else if (IrBaseId.equals("immersiverailroading:block_rail") || IrBaseId.equals("immersiverailroading:block_rail_gag")) {
-            state = IRBlockDataCache.getBlockStateAt(pos, dimName);
-        } else {
-            return;
-        }
-
-        if (state == null) {
-            state = Blocks.BLACK_WOOL.defaultBlockState();//TODO: make this a debug config option
-            LOGGER.debug("Found null state at {} in replacer", pos);
-        }
-        id = BuiltInRegistries.BLOCK.getKey(state.getBlock());
+        if (state == null) return;
+        ResourceLocation id = BuiltInRegistries.BLOCK.getKey(state.getBlock());
 
         try {
             IDhApiBlockStateWrapper wrapper = DhApi.Delayed.wrapperFactory
