@@ -5,11 +5,8 @@
   "compatibilityLevel": "JAVA_17",
   "mixins": [
     "MixinChunkSerialize",
-    "MixinLevel"
-  ],
-  "client": [
-    "client.MixinClientLevel",
-    "client.MixinClientPacketListener"
+    "MixinLevel",
+    "MixinBlock"
   ],
   "server": [],
   "injectors": {

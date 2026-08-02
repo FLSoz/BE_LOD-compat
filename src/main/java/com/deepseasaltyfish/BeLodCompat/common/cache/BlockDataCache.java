@@ -25,25 +25,24 @@ public class BlockDataCache {
 
 	/**
 	 * Extract color from IR rail NBT and cache it.
-	 *
 	 * @param pos      block position
 	 * @param state Minecraft BlockState
 	 * @param color    override color. use default of 0 if none
+	 * Note: Return value only indicates whether memory changed
 	 */
-	public static void cacheAndStore(BlockPos pos, BlockState state, int color, String dimName) {
+	public static boolean cacheAndStore(BlockPos pos, BlockState state, int color, String dimName) {
 		Path dbFile = ChunkEventHandler.getDbFileForDimension(dimName);
 		if (dbFile == null) {
 			LOGGER.warn("cacheAndStore: No database for dimension: {}", dimName);
-			return;
+			return false;
 		}
 		try {
 			ChunkCache<DHBlockData> cache = getCache(dimName);
-			if (cache == null) return;
-			cache.put(pos, new DHBlockData(state, color), (old, fresh) ->
-															  old.getBlockState().equals(fresh.getBlockState()) && old.getColor() == fresh.getColor());
-			putToDb(pos, state, color, dimName);
+			if (cache == null) return false;
+			return putToDb(pos, state, color, dimName);
 		} catch (Exception e) {
 			LOGGER.error("Failed to cache block at {}", pos, e);
+			return false;
 		}
 	}
 
@@ -54,15 +53,15 @@ public class BlockDataCache {
 	 * @param newState new blockstate
 	 * @param color    override color. use default of 0 if none
 	 */
-	public static void putToDb(BlockPos pos, BlockState newState, int color, String dimName) {
+	public static boolean putToDb(BlockPos pos, BlockState newState, int color, String dimName) {
 		Path dbFile = ChunkEventHandler.getDbFileForDimension(dimName);
 		if (dbFile == null) {
 			LOGGER.warn("LtPut: No database for dimension: {}", dimName);
-			return;
+			return true;
 		}
 		DHBlockData newData = new DHBlockData(newState, color);
 		ChunkCache<DHBlockData> cache = getCache(dimName);
-		if (cache == null) return;
+		if (cache == null) return true;
 		boolean changed = cache.put(pos, newData, (old, fresh) ->
 													  old.getBlockState().equals(fresh.getBlockState()) && old.getColor() == fresh.getColor());
 		ResourceLocation blockId = BuiltInRegistries.BLOCK.getKey(newState.getBlock());
@@ -73,6 +72,7 @@ public class BlockDataCache {
 				DataBaseCache.removeBlockData(dbFile, pos);
 			}
 		}
+		return changed;
 	}
 
     /**

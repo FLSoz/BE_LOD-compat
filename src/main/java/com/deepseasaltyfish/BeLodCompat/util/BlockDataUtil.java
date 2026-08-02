@@ -1,6 +1,6 @@
 package com.deepseasaltyfish.BeLodCompat.util;
 
-import com.deepseasaltyfish.BeLodCompat.common.IBlockStateOverride;
+import com.deepseasaltyfish.BeLodCompat.override.IBlockStateOverride;
 import com.deepseasaltyfish.BeLodCompat.common.cache.BlockDataCache;
 import com.deepseasaltyfish.BeLodCompat.common.cache.DHBlockData;
 import net.minecraft.core.BlockPos;
@@ -22,24 +22,33 @@ public class BlockDataUtil {
 		overrideRegistry.put(override.id(), override);
 	}
 
-    public static void calcAndStoreOverridesFromTag(CompoundTag tag, BlockPos pos, String dimName) {
+	/*
+	 * determines updated override, and caches it
+	 * returns true if cache changed values, false otherwise
+	 */
+    public static boolean calcAndStoreOverridesFromTag(CompoundTag tag, BlockPos pos, String dimName) {
         if (tag != null) {
             String id = tag.getString("id");
-			calcAndStoreOverridesFromId(id, tag, pos, dimName);
-            return;
+			return calcAndStoreOverridesFromId(id, tag, pos, dimName);
         }
         LOGGER.debug("null tag at {}", pos);
+		return false;
 	}
 
-    public static void calcAndStoreOverridesFromId(String id, CompoundTag tag, BlockPos pos, String dimName) {
-        if (id == null || tag == null) return;
+	/*
+	 * determines updated override, and caches it
+	 * returns true if cache changed values, false otherwise
+	 */
+    private static boolean calcAndStoreOverridesFromId(String id, CompoundTag tag, BlockPos pos, String dimName) {
+        if (id == null || tag == null) return false;
 		IBlockStateOverride override = overrideRegistry.get(id);
-		if (override == null) return;
+		if (override == null) return false;
 		boolean hasBlockOverride = override.hasBlockOverride(id, tag);
 		if (hasBlockOverride) {
 			DHBlockData blockData = override.getBlockDataOverride(id, tag, pos, dimName);
-			BlockDataCache.cacheAndStore(pos, blockData.getBlockState(), blockData.getColor(), dimName);
+			return BlockDataCache.cacheAndStore(pos, blockData.getBlockState(), blockData.getColor(), dimName);
 		}
+		return false;
 	}
 
     /**

@@ -1,18 +1,20 @@
 package com.deepseasaltyfish.BeLodCompat.override;
 
-import com.deepseasaltyfish.BeLodCompat.common.IBlockStateOverride;
 import com.deepseasaltyfish.BeLodCompat.common.cache.DHBlockData;
 import com.deepseasaltyfish.BeLodCompat.util.BlockDataUtil;
 import com.deepseasaltyfish.BeLodCompat.util.DebugLogger;
+import com.ldtteam.domumornamentum.block.vanilla.WallBlock;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 
 public class DOTimberOverride implements IBlockStateOverride {
 	public String id() {
 		return "domum_ornamentum:dynamic_timberframe";
-	};
+	}
+
 	private static final DebugLogger LOGGER = DebugLogger.getLogger(DOTimberOverride.class);
 
 	@Override

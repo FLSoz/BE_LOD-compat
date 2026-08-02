@@ -1,20 +1,23 @@
 package com.deepseasaltyfish.BeLodCompat.override;
 
 import com.deepseasaltyfish.BeLodCompat.common.cache.DHBlockData;
-import com.deepseasaltyfish.BeLodCompat.common.IBlockStateOverride;
 import com.deepseasaltyfish.BeLodCompat.util.BlockDataUtil;
 import com.deepseasaltyfish.BeLodCompat.util.DebugLogger;
+import com.ldtteam.domumornamentum.block.IMateriallyTexturedBlock;
+import com.ldtteam.domumornamentum.block.IMateriallyTexturedBlockComponent;
+import com.ldtteam.domumornamentum.client.model.data.MaterialTextureData;
+import com.ldtteam.domumornamentum.entity.block.IMateriallyTexturedBlockEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
-
-import java.util.Objects;
 
 public class DOOverride implements IBlockStateOverride {
 	public String id() {
 		return "domum_ornamentum:materially_retexturable";
-	};
+	}
 	private static final DebugLogger LOGGER = DebugLogger.getLogger(DOOverride.class);
 
 	@Override

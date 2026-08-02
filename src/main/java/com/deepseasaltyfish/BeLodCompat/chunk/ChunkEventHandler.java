@@ -1,19 +1,22 @@
 package com.deepseasaltyfish.BeLodCompat.chunk;
 
 import com.deepseasaltyfish.BeLodCompat.BeLodCompat;
-import com.deepseasaltyfish.BeLodCompat.common.cache.DataBaseCache;
 import com.deepseasaltyfish.BeLodCompat.common.cache.BlockDataCache;
+import com.deepseasaltyfish.BeLodCompat.common.cache.DataBaseCache;
 import com.deepseasaltyfish.BeLodCompat.util.BlockDataUtil;
 import com.deepseasaltyfish.BeLodCompat.util.DatabaseManager;
 import com.deepseasaltyfish.BeLodCompat.util.DebugLogger;
 import com.deepseasaltyfish.BeLodCompat.util.WorldPathUtil;
-import com.seibel.distanthorizons.api.enums.config.EDhApiWorldCompressionMode;
-import com.seibel.distanthorizons.core.config.Config;
+import com.seibel.distanthorizons.api.DhApi;
+import com.seibel.distanthorizons.api.interfaces.world.IDhApiLevelWrapper;
+import com.seibel.distanthorizons.api.methods.events.abstractEvents.DhApiChunkModifiedEvent;
 import net.minecraft.client.Minecraft;
+import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.network.chat.Component;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.api.distmarker.OnlyIn;
@@ -26,158 +29,278 @@ import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 @EventBusSubscriber(modid = BeLodCompat.MODID)
 public class ChunkEventHandler {
 
-    private static final DebugLogger LOGGER = DebugLogger.getLogger(ChunkEventHandler.class);
+	private static final DebugLogger LOGGER =
+		DebugLogger.getLogger(ChunkEventHandler.class);
 
-    @SubscribeEvent
-    public static void onChunkLoad(ChunkEvent.Load event) {
-        if (!(event.getChunk() instanceof LevelChunk chunk)) return;
-        Level level = chunk.getLevel();
-        String dimName = level.dimension().location().toString();
-        chunk.getBlockEntities().forEach((pos, be) -> {
-            CompoundTag beTag = be.saveWithFullMetadata(level.registryAccess());
-            LOGGER.debug("onChunkWrite tag: {} at pos: {}", beTag, pos);
-            BlockDataUtil.calcAndStoreOverridesFromTag(beTag, pos, dimName);
-        });
-    }
+	private static final Map<String, IDhApiLevelWrapper> LevelMap =
+		new HashMap<>();
 
-    @SubscribeEvent
-    public static void onChunkUnload(ChunkEvent.Unload event) {
-        LevelChunk chunk = (LevelChunk) event.getChunk();
-        Level level = chunk.getLevel();
-        if (level.isClientSide()) return;
-        String dimName = level.dimension().location().toString();
-        ChunkPos pos = chunk.getPos();
-        BlockDataCache.removeChunkInMemory(pos, dimName);
-    }
+	public static void fireDhChunkUpdate(ChunkAccess chunk, Level level, String dimName) {
+		ChunkPos pos = chunk.getPos();
+		try {
+			LOGGER.debug(
+				"Noticed change in chunk {}, {}. Updating DH",
+				pos.x,
+				pos.z
+			            );
+			IDhApiLevelWrapper levelWrapper = LevelMap.computeIfAbsent(
+				dimName,
+				d -> DhApi.Delayed.worldProxy.getAllLoadedLevelsWithDimensionNameLike(d)
+					.iterator()
+					.next()
+			                                                          );
+			DhApi.Delayed.terrainRepo.overwriteChunkDataAsync(levelWrapper, new Object[]{chunk, level});
+		} catch (Exception ex) {
+			LOGGER.error(
+				"Failed to fire DH LOD update event for chunk {}, {}",
+				pos.x,
+				pos.z,
+				ex
+			            );
+		}
+	}
 
-    @SubscribeEvent
-    @OnlyIn(Dist.CLIENT)
-    public static void onClientDisconnect(ClientPlayerNetworkEvent.LoggingOut event) {
-        BlockDataCache.clearAll();
-        levelDbMap.values().forEach(DatabaseManager::close);
-        levelDbMap.clear();
-        LOGGER.info("Disconnected, cleared all block data Cache and closed all DB connections");
-    }
+	public static void updateChunkEntities(LevelChunk chunk,
+		String eventName) {
+		Level level = chunk.getLevel();
+		String dimName = level.dimension()
+			.location()
+			.toString();
+		Map<BlockPos, BlockEntity> blockEntities = chunk.getBlockEntities();
+		boolean dirtyChunk = blockEntities.keySet()
+			.stream()
+			.anyMatch((pos) -> {
+				BlockEntity be = blockEntities.get(pos);
+				CompoundTag beTag =
+					be.saveWithFullMetadata(level.registryAccess());
+				LOGGER.debug(
+					"{} tag: {} at pos: {}",
+					eventName,
+					beTag,
+					pos
+				            );
+				return BlockDataUtil.calcAndStoreOverridesFromTag(
+					beTag,
+					pos,
+					dimName
+				                                                 );
+			});
 
-    @SubscribeEvent
-    public static void onWorldUnload(LevelEvent.Unload event) {
-        Level level = (Level) event.getLevel();
-        String dimName = level.dimension().location().toString();
-        Path dbFile = levelDbMap.remove(dimName);
-        if (dbFile != null) {
-            DatabaseManager.close(dbFile);
-            BlockDataCache.clearForDimension(dimName);
-            LOGGER.info("Closed database and cleared cache for dimension: {}", dimName);
-        } else {
-            LOGGER.info("No stored dbFile for dimension: {}", dimName);
-        }
-    }
+		if (dirtyChunk) {
+			fireDhChunkUpdate(
+				chunk,
+				level,
+				dimName
+			                 );
+		}
+	}
 
-    @SubscribeEvent
-    public static void onServerStopped(ServerStoppedEvent event) {
-        levelDbMap.values().forEach(DatabaseManager::close);
-        levelDbMap.clear();
-        LOGGER.info("Server stopped, closed all remaining DB connections");
-    }
+	@SubscribeEvent
+	public static void onChunkLoad(ChunkEvent.Load event) {
+		if (!(event.getChunk() instanceof LevelChunk chunk))
+			return;
+		updateChunkEntities(
+			chunk,
+			"onChunkLoad"
+		                   );
+	}
 
-    @OnlyIn(Dist.CLIENT)
-    private static void checkDhCompressionMode() {
-        EDhApiWorldCompressionMode mode = Config.Common.LodBuilding.worldCompression.get();
-        if (mode == EDhApiWorldCompressionMode.VISUALLY_EQUAL && Minecraft.getInstance().player != null) {
-            Minecraft.getInstance().player.sendSystemMessage(
-                    Component.literal(
-                            "[BeLodCompat] Warning: Distant Horizons compression mode is set to VISUALLY_EQUAL. " +
-                                    "For correct LittleTiles colors, please change it to MERGE_SAME_BLOCKS in DH config."
-                    )
-            );
-        }
-    }
+	@SubscribeEvent
+	public static void onChunkUnload(ChunkEvent.Unload event) {
+		LevelChunk chunk = (LevelChunk) event.getChunk();
+		Level level = chunk.getLevel();
+		if (level.isClientSide())
+			return;
+		String dimName = level.dimension()
+			.location()
+			.toString();
+		ChunkPos pos = chunk.getPos();
+		BlockDataCache.removeChunkInMemory(
+			pos,
+			dimName
+		                                  );
+	}
 
-    private static Level pendingLevel = null;
-    private static String pendingDimName = null;
-    private static final ConcurrentHashMap<String, Path> levelDbMap = new ConcurrentHashMap<>();
+	@SubscribeEvent
+	@OnlyIn(Dist.CLIENT)
+	public static void onClientDisconnect(ClientPlayerNetworkEvent.LoggingOut event) {
+		BlockDataCache.clearAll();
+		levelDbMap.values()
+			.forEach(DatabaseManager::close);
+		levelDbMap.clear();
+		LOGGER.info("Disconnected, cleared all block data Cache and closed all" +
+						" DB connections");
+	}
 
-    @SubscribeEvent
-    public static void onLevelLoad(LevelEvent.Load event) {
-        Level level = (Level) event.getLevel();
-        if (!level.isClientSide() && level.getServer() == null) return;
+	@SubscribeEvent
+	public static void onWorldUnload(LevelEvent.Unload event) {
+		Level level = (Level) event.getLevel();
+		String dimName = level.dimension()
+			.location()
+			.toString();
+		Path dbFile = levelDbMap.remove(dimName);
+		if (dbFile != null) {
+			DatabaseManager.close(dbFile);
+			BlockDataCache.clearForDimension(dimName);
+			LOGGER.info(
+				"Closed database and cleared cache for dimension: {}",
+				dimName
+			           );
+		} else {
+			LOGGER.info(
+				"No stored dbFile for dimension: {}",
+				dimName
+			           );
+		}
+	}
 
-        if (level.isClientSide() && Minecraft.getInstance().getSingleplayerServer() == null) {
-            pendingLevel = level;
-            pendingDimName = level.dimension().location().getPath().replace('/', '_');
-            LOGGER.debug("Database open delayed for multiplayer client");
-            return;
-        }
+	@SubscribeEvent
+	public static void onServerStopped(ServerStoppedEvent event) {
+		levelDbMap.values()
+			.forEach(DatabaseManager::close);
+		levelDbMap.clear();
+		LOGGER.info("Server stopped, closed all remaining DB connections");
+	}
 
-        Path dbFile = getDbFileForLevel(level);
-        if (dbFile == null) return;
+	private static Level pendingLevel = null;
+	private static String pendingDimName = null;
+	private static final ConcurrentHashMap<String, Path> levelDbMap =
+		new ConcurrentHashMap<>();
 
-        openDatabase(level, dbFile);
-        if (level.isClientSide()) checkDhCompressionMode();
-    }
+	@SubscribeEvent
+	public static void onLevelLoad(LevelEvent.Load event) {
+		Level level = (Level) event.getLevel();
+		if (!level.isClientSide() && level.getServer() == null)
+			return;
 
-    @SubscribeEvent
-    @OnlyIn(Dist.CLIENT)
-    public static void onClientLoggingIn(ClientPlayerNetworkEvent.LoggingIn event) {
-        String sanitizedIp;
-        java.net.SocketAddress remoteAddr = event.getConnection().getRemoteAddress();
-        if (remoteAddr instanceof java.net.InetSocketAddress) {
-            java.net.InetSocketAddress addr = (java.net.InetSocketAddress) remoteAddr;
-            String host = addr.getHostString();
-            int port = addr.getPort();
-            String ip = host + "_" + port;
-            sanitizedIp = ip.replace(':', '_').replace('/', '_').replace('\\', '_');
-        } else {
-            sanitizedIp = "singleplayer_local";//will not be used truly
-        }
-        WorldPathUtil.setCachedServerIp(sanitizedIp);
+		if (level.isClientSide() && Minecraft.getInstance()
+			.getSingleplayerServer() == null)
+		{
+			pendingLevel = level;
+			pendingDimName = level.dimension()
+				.location()
+				.getPath()
+				.replace(
+					'/',
+					'_'
+				        );
+			LOGGER.debug("Database open delayed for multiplayer client");
+			return;
+		}
 
-        if (pendingLevel != null && pendingDimName != null) {
-            Path dbFile = getDbFileForLevel(pendingLevel);
-            if (dbFile != null) {
-                openDatabase(pendingLevel, dbFile);
-                LOGGER.info("Database opened after login");
-                if (pendingLevel.isClientSide()) checkDhCompressionMode();
-            }
-            pendingLevel = null;
-            pendingDimName = null;
-        }
-    }
+		Path dbFile = getDbFileForLevel(level);
+		if (dbFile == null)
+			return;
 
-    private static Path getDbFileForLevel(Level level) {
-        Path worldRoot = WorldPathUtil.getWorldRootPath(level);
-        String dimName = level.dimension().location().getPath().replace('/', '_');
-        Path dbFile;
-        boolean isMultiplayerClient = worldRoot.toString().contains("belodcompat_servers");
-        if (isMultiplayerClient) {
-            dbFile = worldRoot.resolve(dimName + ".db");
-        } else {
-            Path dbRoot = worldRoot.resolve("belodcompat");
-            dbFile = dbRoot.resolve(dimName + ".db");
-            try {
-                java.nio.file.Files.createDirectories(dbRoot);
-            } catch (IOException e) {
-                LOGGER.error("Failed to create database directory", e);
-                return null;
-            }
-        }
-        LOGGER.info("getDbFileForLevel: level={}, worldRoot={}, dimName={}, result={}", level, worldRoot, dimName, dbFile);
-        return dbFile;
-    }
+		openDatabase(
+			level,
+			dbFile
+		            );
+	}
 
-    public static Path getDbFileForDimension(String dimName) {
-        return levelDbMap.get(dimName);
-    }
+	@SubscribeEvent
+	@OnlyIn(Dist.CLIENT)
+	public static void onClientLoggingIn(ClientPlayerNetworkEvent.LoggingIn event) {
+		String sanitizedIp;
+		java.net.SocketAddress remoteAddr = event.getConnection()
+			.getRemoteAddress();
+		if (remoteAddr instanceof java.net.InetSocketAddress) {
+			java.net.InetSocketAddress addr =
+				(java.net.InetSocketAddress) remoteAddr;
+			String host = addr.getHostString();
+			int port = addr.getPort();
+			String ip = host + "_" + port;
+			sanitizedIp = ip.replace(
+					':',
+					'_'
+			                        )
+				.replace(
+					'/',
+					'_'
+				        )
+				.replace(
+					'\\',
+					'_'
+				        );
+		} else {
+			sanitizedIp = "singleplayer_local";//will not be used truly
+		}
+		WorldPathUtil.setCachedServerIp(sanitizedIp);
 
-    private static void openDatabase(Level level, Path dbFile) {
-        LOGGER.info("openDatabase called with dbFile: {}", dbFile);
-        DatabaseManager.open(dbFile);
-        DataBaseCache.initTable(dbFile);
-        levelDbMap.put(level.dimension().location().toString(), dbFile);
-    }
+		if (pendingLevel != null && pendingDimName != null) {
+			Path dbFile = getDbFileForLevel(pendingLevel);
+			if (dbFile != null) {
+				openDatabase(
+					pendingLevel,
+					dbFile
+				            );
+				LOGGER.info("Database opened after login");
+			}
+			pendingLevel = null;
+			pendingDimName = null;
+		}
+	}
+
+	private static Path getDbFileForLevel(Level level) {
+		Path worldRoot = WorldPathUtil.getWorldRootPath(level);
+		String dimName = level.dimension()
+			.location()
+			.getPath()
+			.replace(
+				'/',
+				'_'
+			        );
+		Path dbFile;
+		boolean isMultiplayerClient = worldRoot.toString()
+			.contains("belodcompat_servers");
+		if (isMultiplayerClient) {
+			dbFile = worldRoot.resolve(dimName + ".db");
+		} else {
+			Path dbRoot = worldRoot.resolve("belodcompat");
+			dbFile = dbRoot.resolve(dimName + ".db");
+			try {
+				java.nio.file.Files.createDirectories(dbRoot);
+			} catch (IOException e) {
+				LOGGER.error(
+					"Failed to create database directory",
+					e
+				            );
+				return null;
+			}
+		}
+		LOGGER.info(
+			"getDbFileForLevel: level={}, worldRoot={}, dimName={}, result={}",
+			level,
+			worldRoot,
+			dimName,
+			dbFile
+		           );
+		return dbFile;
+	}
+
+	public static Path getDbFileForDimension(String dimName) {
+		return levelDbMap.get(dimName);
+	}
+
+	private static void openDatabase(Level level, Path dbFile) {
+		LOGGER.info(
+			"openDatabase called with dbFile: {}",
+			dbFile
+		           );
+		DatabaseManager.open(dbFile);
+		DataBaseCache.initTable(dbFile);
+		levelDbMap.put(
+			level.dimension()
+				.location()
+				.toString(),
+			dbFile
+		              );
+	}
 }

@@ -1,4 +1,4 @@
-package com.deepseasaltyfish.BeLodCompat.common;
+package com.deepseasaltyfish.BeLodCompat.override;
 
 import com.deepseasaltyfish.BeLodCompat.common.cache.DHBlockData;
 import net.minecraft.core.BlockPos;

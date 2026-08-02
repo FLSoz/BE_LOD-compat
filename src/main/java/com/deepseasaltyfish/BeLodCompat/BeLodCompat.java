@@ -1,10 +1,10 @@
 package com.deepseasaltyfish.BeLodCompat;
 
 import com.deepseasaltyfish.BeLodCompat.common.BlockColorReplacer;
-import com.deepseasaltyfish.BeLodCompat.common.BlockStateOpacityReplacer;
 import com.deepseasaltyfish.BeLodCompat.common.BlockStateReplacer;
 import com.deepseasaltyfish.BeLodCompat.config.ModConfigs;
 import com.deepseasaltyfish.BeLodCompat.override.DOOverride;
+import com.deepseasaltyfish.BeLodCompat.override.DOTimberOverride;
 import com.deepseasaltyfish.BeLodCompat.util.BlockDataUtil;
 import com.deepseasaltyfish.BeLodCompat.util.DatabaseManager;
 import com.mojang.logging.LogUtils;
@@ -33,17 +33,15 @@ public class BeLodCompat {
         ModConfigs.register();
         DatabaseManager.init();
 		BlockDataUtil.registerOverride(new DOOverride());
+		BlockDataUtil.registerOverride(new DOTimberOverride());
     }
 
     private void commonSetup(final FMLCommonSetupEvent event) {
         BlockStateReplacer blockStateReplacer = new BlockStateReplacer();
         DhApi.events.bind(DhApiChunkProcessingEvent.class, blockStateReplacer);
 
-        BlockStateOpacityReplacer blockStateOpacityReplacer = new BlockStateOpacityReplacer();
-        DhApi.events.bind(DhApiBlockStateWrapperCreatedEvent.class, blockStateOpacityReplacer);
-
-        BlockColorReplacer blockColorReplacer = new BlockColorReplacer();
-        DhApi.events.bind(DhApiBlockColorOverrideEvent.class, blockColorReplacer);
+        // BlockColorReplacer blockColorReplacer = new BlockColorReplacer();
+        // DhApi.events.bind(DhApiBlockColorOverrideEvent.class, blockColorReplacer);
     }
 
     private void onClientSetup(final FMLClientSetupEvent event) {

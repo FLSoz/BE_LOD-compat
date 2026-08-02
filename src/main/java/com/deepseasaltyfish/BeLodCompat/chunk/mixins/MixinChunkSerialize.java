@@ -1,5 +1,6 @@
 package com.deepseasaltyfish.BeLodCompat.chunk.mixins;
 
+import com.deepseasaltyfish.BeLodCompat.chunk.ChunkEventHandler;
 import com.deepseasaltyfish.BeLodCompat.util.BlockDataUtil;
 import com.deepseasaltyfish.BeLodCompat.util.DebugLogger;
 import net.minecraft.core.BlockPos;
@@ -30,27 +31,26 @@ public class MixinChunkSerialize
     @Inject(method = "write", at = @At("HEAD"))
     private static void onChunkWrite(ServerLevel level, ChunkAccess chunk, CallbackInfoReturnable<CompoundTag> cir) {
         if (chunk instanceof LevelChunk levelChunk) {
-            String dimName = level.dimension().location().toString();
-            levelChunk.getBlockEntities().forEach((pos, be) -> {
-                CompoundTag beTag = be.saveWithFullMetadata(level.registryAccess());
-                bE_LOD_compat$LOGGER.debug("onChunkWrite tag: {} at pos: {}", beTag, pos);
-                BlockDataUtil.calcAndStoreOverridesFromTag(beTag, pos, dimName);
-            });
+            ChunkEventHandler.updateChunkEntities(levelChunk, "onChunkWrite");
         }
     }
 
     @Inject(method = "read", at = @At("RETURN"))
     private static void onChunkRead(ServerLevel level, PoiManager poiManager, RegionStorageInfo regionStorageInfo, ChunkPos chunkPos, CompoundTag tag, CallbackInfoReturnable<ProtoChunk> cir) {
         ChunkAccess chunk = cir.getReturnValue();
-        if (chunk instanceof ProtoChunk) {
-            String dimName = level.dimension().location().toString();
-            ListTag beList = tag.getList("block_entities", Tag.TAG_COMPOUND);
-            for (int i = 0; i < beList.size(); i++) {
-                CompoundTag beTag = beList.getCompound(i);
-                BlockPos pos = BlockEntity.getPosFromTag(beTag);
-                bE_LOD_compat$LOGGER.debug("onChunkRead tag: {} at pos: {}", beTag, pos);
-                BlockDataUtil.calcAndStoreOverridesFromTag(beTag, pos, dimName);
-            }
-        }
+		String dimName = level.dimension().location().toString();
+		ListTag beList = tag.getList("block_entities", Tag.TAG_COMPOUND);
+		boolean dirtyChunk = false;
+		for (int i = 0; i < beList.size(); i++) {
+			CompoundTag beTag = beList.getCompound(i);
+			BlockPos pos = BlockEntity.getPosFromTag(beTag);
+			bE_LOD_compat$LOGGER.debug("onChunkRead tag: {} at pos: {}", beTag, pos);
+			if (BlockDataUtil.calcAndStoreOverridesFromTag(beTag, pos, dimName)) {
+				dirtyChunk = true;
+			}
+		}
+		if (dirtyChunk) {
+			ChunkEventHandler.fireDhChunkUpdate(chunk, level, dimName);
+		}
     }
 }

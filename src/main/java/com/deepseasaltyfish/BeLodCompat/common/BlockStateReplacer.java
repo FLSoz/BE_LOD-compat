@@ -36,6 +36,7 @@ public class BlockStateReplacer extends DhApiChunkProcessingEvent {
         ResourceLocation id = BuiltInRegistries.BLOCK.getKey(state.getBlock());
 
         try {
+			LOGGER.debug("BState override pos {},{},{} to {}", pos.getX(), pos.getY(), pos.getZ(), id.toString());
             IDhApiBlockStateWrapper wrapper = DhApi.Delayed.wrapperFactory
                     .getDefaultBlockStateWrapper(id.toString(), e.value.levelWrapper);
             e.value.setBlockOverride(wrapper);
